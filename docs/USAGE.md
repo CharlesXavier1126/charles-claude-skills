@@ -1,6 +1,6 @@
 # charles-claude-skills — Usage Manual
 
-Personal collection of Claude Code agent skills (currently `doc-refiner`), shared across all repos via a single GitHub-hosted plugin marketplace.
+Personal collection of Claude Code agent skills (currently `doc-refiner` and `frontend-beautify`), shared across all repos via a single GitHub-hosted plugin marketplace.
 
 - Repo: https://github.com/CharlesXavier1126/charles-claude-skills
 - Marketplace name: `charles-claude-skills`
@@ -18,8 +18,12 @@ charles-claude-skills/
 │   ├── plugin.json        ← makes this repo a PLUGIN (name, description)
 │   └── marketplace.json   ← makes this repo a MARKETPLACE (catalog of plugins)
 ├── skills/
-│   └── doc-refiner/
-│       └── SKILL.md       ← one folder per skill
+│   ├── doc-refiner/
+│   │   └── SKILL.md       ← one folder per skill
+│   └── frontend-beautify/
+│       ├── SKILL.md
+│       ├── tools/         ← bundled scripts the skill runs (ask.mjs + config.json)
+│       └── reference/     ← templates the skill copies for the user
 └── docs/
     └── USAGE.md           ← this file
 ```
@@ -96,6 +100,34 @@ To make the skills available to **collaborators of one specific repo** instead, 
 
 - Automatic: Claude invokes it when a task matches the skill's `description`.
 - Manual: type `/doc-refiner --doc <path> --repo <path>` (skill names come from the folder name under `skills/`).
+
+Current skills:
+
+| Skill | Invocation | Needs |
+|---|---|---|
+| `doc-refiner` | `/doc-refiner --doc <path> --repo <path>` | nothing |
+| `frontend-beautify` | `/frontend-beautify "<abs path to brief>" [--human-decision]` | Playwright MCP; API keys in the **target repo's** `.env` (see below) |
+
+### frontend-beautify: per-repo setup
+
+The skill is project-agnostic — it discovers each repo at run time, reading `README.md` **first**,
+then `package.json`, the router, and other docs. Keeping dev-server commands, ports, base paths and
+directory conventions in the target repo's `README.md` is what makes that discovery reliable.
+
+The only per-repo setup is API keys, in that repo's gitignored `.env`:
+
+```
+GEMINI_API_KEY=...        # designer seat (vision) - https://aistudio.google.com
+OPENROUTER_API_KEY=...    # reviewer seat          - https://openrouter.ai
+```
+
+Keys are read from the **working directory**, not from the plugin, so run it with the target repo
+as cwd. A missing key is not an error — that seat reports DOWN and Claude self-performs the role,
+labelled loudly as non-independent in the run report.
+
+Swapping models or providers is an edit to `skills/frontend-beautify/tools/config.json`; every seat
+speaks the OpenAI-compatible wire format, so no code changes. Model ids go stale often — probe a
+candidate with `--model <id> --preflight` before committing the change.
 
 ## Hints & gotchas
 
