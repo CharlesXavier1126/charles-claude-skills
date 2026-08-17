@@ -94,6 +94,26 @@ never opened is the single easiest way to waste a run.
 
 If a required fact cannot be found, ask — do not guess a dev command or invent a path.
 
+### Seat credentials — do not go looking for them
+
+The seats authenticate from two env vars, `GEMINI_API_KEY` (designer) and `OPENROUTER_API_KEY`
+(reviewer). `ask.mjs` resolves them itself, in this order:
+
+1. the **process environment** — a machine- or shell-level variable always wins;
+2. otherwise `<cwd>/.env`, i.e. the target repo's own file, loaded in-process.
+
+**Never open, read, cat or grep the `.env` to check a key.** You do not need its contents, and the
+same file is on the never-send list below — reading it puts a live secret into the transcript,
+where it can leak into a payload or a report. A `.env` typically labels these keys in a comment
+block, but that is documentation for the human, not something you need to parse.
+
+The supported way to check credentials is the **Phase C preflight**, which reports `UP`/`DOWN` per
+seat and never exposes a value. Do not preflight during Phase 0 — a seat being down changes nothing
+about the build, and the check is worth spending only once the work is ready to critique.
+
+If a seat comes back DOWN for a missing key, say which variable is unset and where to set it
+(target repo `.env`, or a machine-level env var) — then self-perform that role, labelled.
+
 ## Phase A - Brief
 
 1. Read the brief. Extract target, goals, constraints, out-of-scope.
@@ -289,13 +309,22 @@ Record declined-but-real findings explicitly, so the next run does not re-derive
 
 ## Setup
 
-API keys live in the **target repo's** `.env` (add it to `.gitignore`). A blank value counts as
-absent. Missing keys are not an error — the seat reports DOWN and you self-perform, labelled.
-
 | Variable | Seat | Free tier |
 |---|---|---|
-| `GEMINI_API_KEY` | designer | https://aistudio.google.com |
+| `GEMINI_API_KEY` | designer (vision) | https://aistudio.google.com |
 | `OPENROUTER_API_KEY` | reviewer | https://openrouter.ai |
+
+Set them **either** way — the process environment wins, and `.env` only fills what is unset:
+
+- **Machine-level env var** — set once, works in every repo, nothing to gitignore and no key file
+  to commit by accident. Best when several repos use this skill.
+- **Target repo's `.env`** — per project, travels with the repo. **Add `.env` to `.gitignore`
+  first**; this is the one realistic way to leak a key.
+
+A blank value counts as absent. Missing keys are not an error — the seat reports DOWN and the
+orchestrator self-performs that role, labelled loudly as non-independent.
+
+The skill never reads `.env` itself; `ask.mjs` loads it in-process. See "Seat credentials" above.
 
 ## Notes
 
