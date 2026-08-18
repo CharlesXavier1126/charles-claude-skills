@@ -29,25 +29,33 @@ charles-claude-skills/
 ```
 
 - `marketplace.json` lists a single plugin whose `source` is `"./"` — i.e. "the plugin is this very repo". Adding a second skill never requires touching `marketplace.json`; just add another `skills/<name>/SKILL.md` folder.
-- When a machine registers this marketplace, Claude Code clones the repo to `~/.claude/plugins/marketplaces/charles-claude-skills/` and auto-pulls it shortly after each startup.
-- **Versioning is by commit SHA.** There is deliberately no `version` field in `plugin.json` or in the marketplace entry. Claude Code therefore treats *every commit* as a new plugin version, so every push propagates automatically to all machines.
+- When a machine registers this marketplace, Claude Code clones the repo to `~/.claude/plugins/marketplaces/charles-claude-skills/`, and *separately* copies the plugin into `~/.claude/plugins/cache/charles-claude-skills/charles-claude-skills/<sha>/`. The cache copy is what skills are loaded from.
+- **Versioning is by commit SHA.** There is deliberately no `version` field in `plugin.json` or in the marketplace entry, so every commit is a distinct plugin version. This means new installs always resolve to the tip of `main` — it does **not** mean existing installs follow it.
 
 ## Workflow: updating a skill
 
 ```
-edit skill → commit → push → done
+edit skill → commit → push → update each machine → restart Claude Code
 ```
 
-That's the whole workflow. No version number is written anywhere, ever.
+**Pushing does not deliver a change.** Each machine records the commit SHA it installed in `~/.claude/plugins/installed_plugins.json` and stays pinned there until told otherwise. Consuming machines pick up the change only when you run:
 
-Consuming machines pick up the change:
-- **automatically** shortly after their next Claude Code startup (background `git pull` of the marketplace), or
-- **immediately** by running `/plugin marketplace update charles-claude-skills`.
+```sh
+claude plugin marketplace update charles-claude-skills          # refresh the catalog clone
+claude plugin update charles-claude-skills@charles-claude-skills # move the install to the new SHA
+```
+
+then restart Claude Code — skills are resolved at startup, so a running session will not see a newly added skill even after a successful update. `/plugin` does the same two steps interactively.
+
+Running only the first command is the classic failure: the catalog advances while the installed copy stays pinned, so the new skill never appears.
+
+`installed_plugins.json` is maintained **by** `claude plugin update` — never hand-edit it as part of this workflow.
 
 ### Adding a brand-new skill
 
 1. Create `skills/<skill-name>/SKILL.md` with YAML frontmatter (see below).
-2. Commit and push. Nothing else — no marketplace entry, no version bump.
+2. Commit and push — no marketplace entry, no version bump.
+3. Run the two update commands above on each machine, and restart.
 
 ### SKILL.md frontmatter (required)
 
@@ -131,8 +139,9 @@ candidate with `--model <id> --preflight` before committing the change.
 
 ## Hints & gotchas
 
-- **Don't reintroduce a `version` field** — not in `plugin.json`, not in the plugin's `marketplace.json` entry. The moment a `version` string exists in either place, updates pin to it and pushes silently stop propagating until you bump the string. Absence of the field is what makes commit-SHA auto-versioning work.
-- **Push means release.** Whatever is on `main` is what every machine runs. Don't push half-finished skill edits to `main`; do work-in-progress on a branch and merge when ready.
+- **Don't reintroduce a `version` field** — not in `plugin.json`, not in the plugin's `marketplace.json` entry. With no `version`, `claude plugin update` resolves to the tip of `main`; add one and it resolves to that string instead, so updates stop moving until you bump it. Absence of the field is what keeps the update command pointed at latest.
+- **Push means release.** Whatever is on `main` is what every machine gets on its next update. Don't push half-finished skill edits to `main`; do work-in-progress on a branch and merge when ready.
+- **A skill missing after an update** is almost always a machine still on an old commit. Check with `ls ~/.claude/plugins/cache/charles-claude-skills/charles-claude-skills/*/skills/` — if the folder isn't listed there, the update didn't land or Claude Code wasn't restarted.
 - **`enabledPlugins` key format** is `<plugin-name>@<marketplace-name>` — here both happen to be `charles-claude-skills`, giving the slightly odd-looking `charles-claude-skills@charles-claude-skills`. The skill name (`doc-refiner`) never appears in settings; skills ride along inside the plugin.
 - **A missing `description` in SKILL.md frontmatter** doesn't error — the skill just silently loses auto-invocation and shows its bare name in listings. Check the frontmatter first when a skill "never triggers".
 - **Marketplace state is per-user, not per-repo** — stored in `~/.claude/plugins/known_marketplaces.json`. Removing a repo from disk doesn't uninstall anything.
